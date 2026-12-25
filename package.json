@@ -3,17 +3,36 @@
   "version": "0.1.0",
   "private": true,
   "description": "瑞鹰数字化升级项目主仓：统一 Web 管理后台 + 海外多语种国际站 + 国内中文官网 + 化验室盲样 H5 + 老库隔离桥接层",
-  "packageManager": "pnpm@9.12.3",
+  "packageManager": "pnpm@10.23.0",
   "engines": {
     "node": ">=20.0.0"
   },
   "scripts": {
-    "dev": "pnpm -r --parallel --stream run dev",
-    "build": "pnpm -r run build",
-    "lint": "pnpm -r run lint",
-    "typecheck": "pnpm -r run typecheck",
-    "test": "pnpm -r run test",
+    "dev:api": "pnpm --filter @ruiying/api dev",
+    "build": "pnpm --filter @ruiying/shared build && pnpm --filter @ruiying/api build",
+    "typecheck": "pnpm --filter @ruiying/shared typecheck && pnpm --filter @ruiying/api typecheck",
+    "test": "pnpm --filter @ruiying/api test",
+    "db:generate": "pnpm --filter @ruiying/api prisma:generate",
+    "db:migrate": "pnpm --filter @ruiying/api prisma:migrate",
+    "db:seed": "pnpm --filter @ruiying/api prisma:seed",
     "format": "prettier --write \"**/*.{ts,tsx,vue,js,json,yaml,yml,md}\"",
-    "format:check": "prettier --check \"**/*.{ts,tsx,vue,js,json,yaml,yml,md}\""
+    "format:check": "prettier --check \"**/*.{ts,tsx,vue,js,json,yaml,yml,md}\"",
+    "ci:local": "bash scripts/ci-local.sh",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "husky": "^9.1.7",
+    "lint-staged": "^15.2.10",
+    "prettier": "^3.3.3",
+    "typescript": "^5.6.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@nestjs/core",
+      "@prisma/client",
+      "@prisma/engines",
+      "esbuild",
+      "prisma"
+    ]
   }
 }

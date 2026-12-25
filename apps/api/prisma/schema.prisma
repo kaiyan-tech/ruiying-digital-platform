@@ -1,0 +1,601 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// M1: 统一后台账号、钉钉免密绑定与 7 角色 RBAC 权限体系
+// ============================================================
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+}
+
+model AdminUser {
+  id               String          @id @default(cuid())
+  username         String          @unique
+  passwordHash     String?
+  displayName      String
+  phone            String?
+  email            String?
+  dingtalkUserId   String?         @unique
+  dingtalkUnionId  String?         @unique
+  departmentName   String?
+  status           UserStatus      @default(ACTIVE)
+  failedLoginCount Int             @default(0)
+  lockedUntil      DateTime?
+  lastLoginAt      DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  roles            AdminUserRole[]
+  auditLogs        AdminAuditLog[]
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  code        String           @unique
+  name        String
+  description String?
+  dataScope   String           @default("ALL")
+  isSystem    Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  users       AdminUserRole[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  code        String           @unique
+  name        String
+  module      String
+  createdAt   DateTime         @default(now())
+
+  roles       RolePermission[]
+}
+
+model AdminUserRole {
+  userId     String
+  roleId     String
+  assignedAt DateTime  @default(now())
+
+  user       AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       Role      @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model AdminAuditLog {
+  id          String     @id @default(cuid())
+  actorUserId String?
+  action      String
+  entityType  String
+  entityId    String?
+  ipAddress   String?
+  detailJson  Json?
+  createdAt   DateTime   @default(now())
+
+  actor       AdminUser? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+// ============================================================
+// M1 / M2 / M3: 多语种配置、印染术语词库与异步 AI 翻译校对
+// ============================================================
+
+enum TranslationStatus {
+  PENDING
+  TRANSLATING
+  TRANSLATED
+  REVIEWED
+  FAILED
+}
+
+model SiteLanguage {
+  code               String   @id
+  nameZh             String
+  nativeName         String
+  isRtl              Boolean  @default(false)
+  supportsVoiceClone Boolean  @default(false)
+  enabled            Boolean  @default(false)
+  sortOrder          Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model TerminologyEntry {
+  id               String   @id @default(cuid())
+  termZh           String   @unique
+  categoryTag      String?
+  translationsJson Json     // Record<locale, officialTerm>
+  notes            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model I18nTranslation {
+  id                  String            @id @default(cuid())
+  entityType          String            // PRODUCT | CATEGORY | BANNER | NAV | CASE | ACADEMY_VIDEO
+  entityId            String
+  locale              String
+  title               String?
+  summary             String?
+  contentHtml         String?
+  specsHtml           String?
+  translatedMediaJson Json?             // AI 译图初稿与人工上传替换成品图映射
+  status              TranslationStatus @default(PENDING)
+  isLocked            Boolean           @default(false)
+  errorMessage        String?
+  reviewedByUserId    String?
+  reviewedAt          DateTime?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  @@unique([entityType, entityId, locale])
+  @@index([locale, status])
+}
+
+// ============================================================
+// M1 / M2 / M3: 三端产品中心（助剂 + AI 验布机）与原件技术文档
+// ============================================================
+
+enum ProductKind {
+  AUXILIARY
+  EQUIPMENT
+}
+
+enum TechDocType {
+  TEST_REPORT
+  TDS_WHITEPAPER
+  COMPLIANCE_PACK
+}
+
+model ProductCategory {
+  id          String            @id @default(cuid())
+  legacyId    BigInt?           @unique
+  parentId    String?
+  kind        ProductKind       @default(AUXILIARY)
+  code        String            @unique
+  nameZh      String
+  sortOrder   Int               @default(0)
+  enabled     Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  parent      ProductCategory?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children    ProductCategory[] @relation("CategoryTree")
+  products    Product[]
+}
+
+model Product {
+  id                String            @id @default(cuid())
+  legacyId          BigInt?           @unique
+  categoryId        String
+  kind              ProductKind       @default(AUXILIARY)
+  modelCode         String            @unique
+  titleZh           String
+  subtitleZh        String?
+  projectGroup      String?           // 对应钉钉 OA「所属项目组」
+  processTags       String[]          // 适用工序
+  fabricTags        String[]          // 适用面料
+  highlightsZh      String?
+  specsHtmlZh       String?           // 优先 HTML 结构化参数表，保障无损多语种翻译
+  detailHtmlZh      String?
+  coverImageUrl     String?
+  galleryImagesJson Json?
+  publishCnWeb      Boolean           @default(false)
+  publishIntlWeb    Boolean           @default(false)
+  publishMiniapp    Boolean           @default(false)
+  isFeatured        Boolean           @default(false)
+  sortOrder         Int               @default(0)
+  isDeleted         Boolean           @default(false)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  category          ProductCategory   @relation(fields: [categoryId], references: [id])
+  documents         ProductDocument[]
+
+  @@index([publishCnWeb, publishIntlWeb, publishMiniapp])
+}
+
+/// 技术文档原件（严禁 AI 自动翻译，仅上传原件或对应语种 PDF）
+model ProductDocument {
+  id             String      @id @default(cuid())
+  productId      String
+  docType        TechDocType
+  locale         String      @default("en") // 语种版本；未命中时回退至默认原件
+  isFallback     Boolean     @default(false)
+  fileName       String
+  ossKey         String
+  fileSizeBytes  Int?
+  requireLogin   Boolean     @default(true)
+  allowDownload  Boolean     @default(true)
+  applyWatermark Boolean     @default(true)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  product        Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, docType, locale])
+}
+
+// ============================================================
+// M1 / M2 / M3: 站点轮播、导航开关、新闻资讯（含旧站迁移）与案例
+// ============================================================
+
+enum SiteScope {
+  INTL_WEB
+  CN_WEB
+}
+
+model SiteBanner {
+  id              String    @id @default(cuid())
+  site            SiteScope
+  titleZh         String
+  subtitleZh      String?
+  desktopImageUrl String
+  mobileImageUrl  String?
+  linkType        String    @default("INTERNAL") // INTERNAL | PRODUCT | MODULE | EXTERNAL
+  linkTarget      String
+  sortOrder       Int       @default(0)
+  enabled         Boolean   @default(true)
+  startsAt        DateTime?
+  endsAt          DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([site, enabled, sortOrder])
+}
+
+model SiteNavigation {
+  id         String    @id @default(cuid())
+  site       SiteScope
+  parentId   String?
+  moduleKey  String    // 如 ai_dyeing_qa, carbon_footprint, products, academy
+  labelZh    String
+  routePath  String
+  sortOrder  Int       @default(0)
+  enabled    Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([site, moduleKey])
+}
+
+model NewsArticle {
+  id              String    @id @default(cuid())
+  slug            String    @unique
+  category        String    // NEWS | INDUSTRY | EXHIBITION
+  title           String
+  summary         String?
+  coverImageUrl   String?
+  contentHtml     String
+  seoTitle        String?
+  seoKeywords     String?
+  seoDescription  String?
+  legacySourceUrl String?   // 中企动力旧官网迁移溯源 URL（支持 301 重定向）
+  publishedAt     DateTime?
+  isPublished     Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([isPublished, publishedAt])
+}
+
+model CaseStudy {
+  id                String   @id @default(cuid())
+  legacyId          BigInt?  @unique
+  brandName         String
+  titleZh           String
+  summaryZh         String?
+  contentHtmlZh     String?
+  coverImageUrl     String?
+  isPublicAuthorized Boolean @default(false)
+  publishCnWeb      Boolean  @default(false)
+  publishIntlWeb    Boolean  @default(false)
+  sortOrder         Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+// ============================================================
+// M1 / M2: 云课堂视频管理（手动勾选语种 + 原声克隆/降级 + 成品下载）
+// ============================================================
+
+enum DubbingJobStatus {
+  QUEUED
+  ASR_PROCESSING
+  TRANSLATING_DUBBING
+  PACKAGING
+  COMPLETED
+  FAILED
+}
+
+model AcademyVideo {
+  id                  String            @id @default(cuid())
+  legacyId            BigInt?           @unique
+  titleZh             String
+  category            String
+  coverImageUrl       String?
+  sourceVideoOssKey   String
+  wechatFeedId        String?           // 兼容小程序视频号跳转
+  durationSeconds     Int?
+  speakerVoiceSample  String?
+  relatedProductIds   String[]
+  isPublished         Boolean           @default(false)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  dubbingJobs         AcademyDubbingJob[]
+}
+
+model AcademyDubbingJob {
+  id                 String           @id @default(cuid())
+  videoId            String
+  targetLocale       String
+  voiceMode          String           // VOICE_CLONE | STANDARD_FALLBACK
+  estimatedCostCny   Decimal?         @db.Decimal(10, 2)
+  actualTokensUsed   Int?
+  confirmedByUserId  String           // 强制手动勾选确认，防止误烧算力
+  status             DubbingJobStatus @default(QUEUED)
+  outputVideoOssKey  String?
+  outputVodUrl       String?
+  subtitleVttOssKey  String?
+  isManualOverride   Boolean          @default(false)
+  errorMessage       String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  video              AcademyVideo     @relation(fields: [videoId], references: [id], onDelete: Cascade)
+
+  @@unique([videoId, targetLocale])
+  @@index([status])
+}
+
+// ============================================================
+// M2 / M3: 门户访客账号（海外三选一 + 国内手机号）与 4 类服务单
+// ============================================================
+
+enum PortalAuthProvider {
+  EMAIL
+  GOOGLE
+  FACEBOOK
+  CN_PHONE
+}
+
+enum ServiceFormType {
+  REQUEST_SAMPLE
+  TESTING_REQUEST
+  FABRIC_DEVELOPMENT
+  AUXILIARY_CUSTOMIZATION
+}
+
+model PortalUser {
+  id                      String             @id @default(cuid())
+  site                    SiteScope
+  primaryProvider         PortalAuthProvider
+  email                   String?            @unique
+  phone                   String?            @unique
+  passwordHash            String?
+  googleSub               String?            @unique
+  facebookId              String?            @unique
+  fullName                String?
+  companyName             String?
+  country                 String?
+  preferredLocale         String             @default("en")
+  utmSource               String?
+  utmCampaign             String?
+  crmCustomerId           String?
+  crmCustomerSerialNumber String?
+  tempLeadCode            String?            @unique
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
+
+  serviceForms            ServiceFormSubmission[]
+}
+
+model ServiceFormSubmission {
+  id                  String          @id @default(cuid())
+  submissionNo        String          @unique
+  site                SiteScope
+  formType            ServiceFormType
+  portalUserId        String?
+  applicantName       String
+  companyName         String
+  country             String?
+  email               String
+  phoneOrWhatsapp     String?
+  sourceLocale        String          @default("en")
+  utmSource           String?
+  originalPayloadJson Json
+  translatedZhJson    Json?
+  emailNotifiedAt     DateTime?
+  crmSyncedAt         DateTime?
+  sampleOrderId       String?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  portalUser          PortalUser?     @relation(fields: [portalUserId], references: [id], onDelete: SetNull)
+
+  @@index([formType, createdAt])
+}
+
+// ============================================================
+// M4: 客户/业务员送样与检测全流程闭环（严格区分 A/B 子流 + 盲样物理脱敏）
+// ============================================================
+
+enum SampleFlowTypeEnum {
+  INBOUND_TEST    // 子流 A：来样检测 / 取样分析（进化验室 + 盲样脱敏）
+  OUTBOUND_SAMPLE // 子流 B：客户索样 / 寄出样品（不进化验室）
+}
+
+enum SampleRecordTypeEnum {
+  SAMPLING
+  TESTING
+  TRIAL // 预留二期中试/上机试样
+}
+
+enum SampleOrderStatusEnum {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  CANCELLED
+  LAB_PENDING
+  LAB_TESTING
+  LAB_COMPLETED
+  WAREHOUSE_PENDING
+  SHIPPED
+  DELIVERED
+}
+
+enum LabConclusionEnum {
+  PASS
+  FAIL
+  RETEST
+}
+
+model SampleOrder {
+  id                      String                @id @default(cuid())
+  orderNo                 String                @unique
+  flowType                SampleFlowTypeEnum
+  recordType              SampleRecordTypeEnum  @default(SAMPLING)
+  sourceChannel           String                // MINIAPP | INTL_WEB
+  applicantType           String                // CUSTOMER | SALES
+  applicantUserId         String?
+  applicantName           String
+  applicantPhone          String?
+  applicantEmail          String?
+
+  // --- 敏感业务字段（后端物理隔离，严禁下发化验室 DTO）---
+  customerName            String
+  customerCategory        String?               // A / B / C
+  crmCustomerId           String?
+  crmCustomerSerialNumber String?
+  tempLeadCode            String?               // 未建档新客兜底码 LEAD-YYYYMMDD-XXX
+  contactName             String
+  contactPhone            String?
+  contactEmail            String?
+  shippingAddress         String?
+  referencePrice          Decimal?              @db.Decimal(12, 2)
+  dingtalkBizInstanceId   String?               @unique
+
+  // --- 样品与检测/寄样业务明细 ---
+  blindSampleCode         String?               @unique // 仅子流 A 审批通过后生成
+  categoryPrimary         String?
+  categorySecondary       String?
+  sampleName              String?
+  samplePhotosJson        Json?
+  experimentFabrics       String?
+  fabricStructureJson     Json?
+  fabricMaterialJson      Json?
+  experimentProjectsJson  Json?
+  standardRequirements    String?
+  experimentDosage        String?
+  expectReportDate        DateTime?
+  outboundItemsJson       Json?                 // 子流 B 产品清单
+  warehouse               String?
+  isUrgent                Boolean               @default(false)
+  urgentPickupDate        DateTime?
+  deliveryMethod          String?
+  freightMode             String?
+  attachedItemsJson       Json?
+  inboundTrackingNo       String?
+  outboundCarrier         String?
+  outboundTrackingNo      String?
+  remark                  String?
+  rejectReason            String?
+
+  status                  SampleOrderStatusEnum @default(PENDING_APPROVAL)
+  approvedAt              DateTime?
+  shippedAt               DateTime?
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+
+  labTestRecords          LabTestRecord[]
+
+  @@index([flowType, status])
+  @@index([crmCustomerId])
+  @@index([tempLeadCode])
+}
+
+/// 化验室 4 项标准参数动态模板（后台可配，不写死）
+model LabParamTemplate {
+  id             String   @id @default(cuid())
+  categoryCode   String   @unique
+  name           String
+  paramsSpecJson Json     // Array<{ key, label, unit, required, options? }>
+  isDefault      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model LabTestRecord {
+  id              String            @id @default(cuid())
+  sampleOrderId   String
+  blindSampleCode String
+  testerUserId    String?
+  testerName      String
+  paramsJson      Json              // 4 项实测参数全留痕
+  conclusion      LabConclusionEnum
+  reportFilesJson Json?             // 实验报告 PDF/图片 OSS 附件
+  remark          String?
+  durationMinutes Int?
+  testedAt        DateTime          @default(now())
+  createdAt       DateTime          @default(now())
+
+  sampleOrder     SampleOrder       @relation(fields: [sampleOrderId], references: [id], onDelete: Cascade)
+
+  @@index([blindSampleCode])
+  @@index([testedAt, conclusion])
+}
+
+// ============================================================
+// 跨系统幂等 Outbox 同步队列（钉钉 / CRM / 邮件 / 老 MySQL 桥接）
+// ============================================================
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED_DEAD
+}
+
+model IntegrationOutbox {
+  id             String       @id @default(cuid())
+  idempotencyKey String       @unique
+  targetSystem   String       // DINGTALK_OA | RY_CRM | LEGACY_MYSQL | OVERSEAS_NODE | EMAIL
+  eventType      String
+  entityType     String
+  entityId       String
+  payloadJson    Json
+  status         OutboxStatus @default(PENDING)
+  retryCount     Int          @default(0)
+  maxRetries     Int          @default(5)
+  nextRetryAt    DateTime     @default(now())
+  lastError      String?
+  processedAt    DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([status, nextRetryAt])
+  @@index([targetSystem, status])
+}
