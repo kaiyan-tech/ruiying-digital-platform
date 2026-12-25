@@ -32,9 +32,18 @@ ruiying-digital-platform/
 └── ruiying-digital-upgrade.code-workspace
 ```
 
-## 前置文档索引（开发必读）
+## 开发文档索引（Agent 与研发必读）
 
-1. [瑞鹰数字化升级项目实施方案](./docs/瑞鹰数字化升级项目实施方案.md)
+### 🤖 Agent 直接照着开发的详细规范（推荐入口）
+- **[AGENT_DEV_GUIDE · Agent 开发总指南与 24 张任务卡（T01–T24）](./docs/AGENT_DEV_GUIDE.md)**
+  - [M1 · 统一 Web 管理后台与多语种 AI 引擎开发规范](./docs/agent-dev-spec/M1-统一后台与多语种AI引擎开发规范.md)
+  - [M2 & M3 · 海外多语种国际站与国内中文官网开发规范](./docs/agent-dev-spec/M2-M3-海外国际站与国内官网开发规范.md)
+  - [M4 · 送样检测双子流闭环与化验盲样开发规范](./docs/agent-dev-spec/M4-送样检测闭环与化验盲样开发规范.md)
+  - [M5 · 企微双号 AI 商机 CRM 二开规范](./docs/agent-dev-spec/M5-企微双号AI商机CRM二开规范.md)
+  - [M6 · 双节点部署、联调与上线验收规范](./docs/agent-dev-spec/M6-双节点部署与联调验收规范.md)
+
+### 📋 方案与前置基线文档
+1. [瑞鹰数字化升级项目实施方案（管理/架构总览）](./docs/瑞鹰数字化升级项目实施方案.md)
 2. [PRD V1.2 研发需求文档](./docs/prd/瑞鹰数字化升级项目研发需求文档PRD-V1.2.md)
 3. [01 - Gate 0 源码审计与解耦架构方案](./docs/gate0/01-Gate0源码审计与解耦架构方案.md)
 4. [02 - 小程序与钉钉 OA 字段对照表](./docs/gate0/02-小程序与钉钉OA字段对照表.md)
