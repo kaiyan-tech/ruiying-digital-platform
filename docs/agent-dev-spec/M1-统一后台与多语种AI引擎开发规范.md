@@ -68,13 +68,18 @@ apps/api/src/
 | `GET/POST/DELETE` | `/api/v1/admin/products/:id/documents` | 技术文档原件管理（`TEST_REPORT | TDS_WHITEPAPER | COMPLIANCE_PACK`）；**严格禁止触发任何 AI 翻译任务**；支持配置 `locale`、`isFallback`、`requireLogin`、`allowDownload`、`applyWatermark` |
 | `GET` | `/api/v1/portal/products/:id/documents/:docId/access` | 前台预览/下载鉴权接口：校验站点登录态，若 `applyWatermark = true`，动态叠加访客邮箱/手机号水印（`pdf-lib`）后返回短期签名流 |
 
-### 3.2 `packages/legacy-bridge` 隔离桥接层详细规格
+### 3.2 `packages/legacy-bridge` 隔离桥接层详细规格（已对照老 Java 源码核实 4 个硬约束）
 
-- **依赖**：仅本包安装 `mysql2`（`apps/api` 其他模块禁止直接 import `mysql2`）。
-- **核心文件**：
-  - `packages/legacy-bridge/src/mysql-client.ts`：读取 `LEGACY_MYSQL_URL`，启用连接池与只读/写入模式开关（`LEGACY_MYSQL_SYNC_ENABLED`）。
-  - `packages/legacy-bridge/src/import-legacy-catalog.ts`：一次性只读导入脚本（CLI：`pnpm --filter @ruiying/legacy-bridge import:catalog`），幂等按 `legacyId` 导入 `product_category`、`product`、`successful_case`、`video` 到 `ruiying_platform`，打印导入统计与跳过记录。
-  - `packages/legacy-bridge/src/sync-product-to-legacy.ts`：消费 `IntegrationOutbox(targetSystem="LEGACY_MYSQL")`，将 `Product` 中文字段（title/model/category/cover/detail/status）幂等 UPSERT 回 `ruiying_tech` 对应表；若 `publishMiniapp = false` 则在老库置为下架态（不物理删除，防止破坏历史名片/轨迹外键引用）。
+- **依赖**：仅本包安装 `mysql2` 与 `ioredis`（`apps/api` 其他模块禁止直接操作老 MySQL / 老 Redis）。
+- **老库真实表名与字段约束（严禁踩坑）**：
+  1. **真实表名带 `rui_` 前缀**：`rui_product`、`rui_product_category`、`rui_successful_case`、`rui_video`；
+  2. **老库上下架语义反转 & 逻辑删除**：`rui_product.status` 为 **`0 = 上架 / 1 = 下架`**（映射必须写 `publishMiniapp ? 0 : 1`），新增行必须写 `del_flag = 0`；
+  3. **7 字段 JSON 规格与多分类/面料数组保护**：老小程序产品详情页直接反序列化 `rui_product.specification`（Fastjson2 7 字段 JSON：`ingredient / appearance / ph / ionicity / solubleness / storage / rosh`，**绝不可写入 HTML 字符串，否则老 Java 直接 500**），且 `category_ids` / `fabric_ids` 为 MySQL JSON 数组。R1 `Product` 通过 `legacySyncMetaJson` 完整保存该 7 字段结构化规格、多分类 ID 与 `fabric_ids`（后台产品表单提供 7 项结构化输入并自动生成 `specsHtmlZh`）；`legacy-bridge` 写回存量行时仅白名单 UPDATE 变动字段，不覆写未维护的 `fabric_ids`；
+  4. **老 Java 24 小时 Redis 强缓存清理（关键）**：老后台 `ProductCacheManages` 缓存产品/分类 1 天，只写 MySQL 小程序 24 小时内不生效！每次写回 `rui_product` / `rui_product_category` 成功后，必须连老库同实例 Redis（匹配老配置 `cacheName` 前缀），对 `product-id:{id}`、`product-list-v2`、`product-recommend-list`、`product-category-v2` 等 6 组 Key 执行 `DEL/UNLINK`。
+- **存量导入边界（`import-legacy-catalog.ts`）**：
+  - 对 `rui_product.model` 为空或重复的存量数据，按确定性兜底码 `LEGACY-${id}` 写入 `Product.modelCode` 并输出待核对清单（防 Prisma P2002 中断）；
+  - `rui_video` 支持 `video_url` 为空（视频号跳转型 `type=0` 同步导入 `wechatFinderUserName = video_no_id` + `wechatFeedId = feed_id`）；
+  - `rui_successful_case` 导入 `CaseStudy` 时 `brandName` 可为空，默认 `isPublicAuthorized = false` 防止未经授权的外显。
 - **严格禁止**：绝不向 `ruiying_tech` 写入多语种翻译、新闻资讯、海外用户、M4 送样/盲样/化验数据。
 
 ---
@@ -122,23 +127,24 @@ apps/api/src/
 1. **上传母版**：`POST /api/v1/admin/academy/videos`（传中文 MP4 至 OSS，自动用 `ffprobe` 读取 `durationSeconds`；**绝对不自动创建任何 `AcademyDubbingJob`**）。
 2. **费用预估**：`POST /api/v1/admin/academy/videos/:id/dubbing/estimate`
    - Body: `{ targetLocales: string[], track?: "AUTO" | "TRACK_A_LIVETRANSLATE" | "TRACK_B_OFFLINE_PIPELINE" }`
-   - 返回每个语种的路由轨道、音色模式（`VOICE_CLONE` 或 `STANDARD_FALLBACK` + 明示原因）及按公式计算的预估费用：
-     - 轨道 A 参考单价（对齐 `ry-live-translate/src/bailian_client.py`）：音频输入 `40元/M Token` + 音频输出 `160元/M Token` + 文本输出 `100元/M Token`（按视频时长估算 Token 基数并留 20% 冗余展示区间）。
+   - **自动时长与语种分流规则（核心避坑）**：
+     - 轨道 A（`qwen3.8-livetranslate-flash-realtime`）强制 1x 实时推流且无原时间戳对齐，**仅适用于 `durationSeconds <= 180`（≤ 3 分钟短视频）且目标语种在 `TRACK_A_SUPPORTED_LOCALES`（`en/vi/id/th`）内**；
+     - **所有 `durationSeconds > 180` 的云课堂课程视频**及轨道 A 未覆盖语种，一律路由至**轨道 B 离线精细管线**（同时避免 BullMQ 长锁超时与长视频音画漂移）；
+   - 按 `SystemConfig` 中可配置的轨道 A/B「元/分钟」系数结合视频时长计算预估费用区间，并返回每个语种的音色模式（`VOICE_CLONE` / `STANDARD_FALLBACK` + 明示原因）。
 3. **二次确认提交**：`POST /api/v1/admin/academy/videos/:id/dubbing/submit`
    - Body: `{ targetLocales: string[], confirmedEstimateToken: string, trackOverrides?: Record<string, string> }`
-   - 必须校验 `targetLocales.length >= 1` 与 `confirmedEstimateToken` 有效，写入 `confirmedByUserId = currentUser.id`，逐语种创建 `AcademyDubbingJob(status="QUEUED")` 入 BullMQ 队列。
+   - 必须校验 `targetLocales.length >= 1` 与 `confirmedEstimateToken` 有效，写入 `confirmedByUserId = currentUser.id` 与确定后的 `track`，逐语种创建 `AcademyDubbingJob(status="QUEUED")` 入 BullMQ 队列。
 
 ### 5.2 双轨异步 Worker 执行流程
 
-- **轨道 A（端到端快速出片 — 支持语种如 `en/vi/id/th` 等）**：
-  1. FFmpeg 抽取中文母版音频为 `16kHz 16-bit mono PCM`；
-  2. 通过 WebSocket 推送至阿里云百炼 **`qwen3.8-livetranslate-flash-realtime`**（开启 `speaker_detection` + `enable_voice_clone: true` + `corpus.phrases` 注入印染术语库）；
-  3. 收集流式 24kHz 外语 PCM 与分句译文，按静音压缩（>160ms 裁剪）与音频实际秒数时钟生成 `.srt`/`.vtt`；
-  4. FFmpeg 合成外语配音 MP4（替换音轨 + 可选软/硬字幕 + `-movflags +faststart`），上传 OSS 与海外 VOD，记录真实 `actualTokensUsed`。
-- **轨道 B（离线精细管线 — 人工改字幕重配音 & 小语种降级）**：
-  1. 首次运行：调用 **`volc-seed-asr`** 提取带词级时间戳中文字幕 → **`qwen-mt-plus`**（注入术语库）译为目标语种可编辑分段 JSON；
-  2. 人工微调后重跑（`POST /api/v1/admin/academy/dubbing-jobs/:jobId/re-synthesize`）：直接从已修改的外语分段 JSON 开始；
-  3. 逐句调用 TTS：支持原声克隆语种走百炼 **`cosyvoice-v2`**（使用讲师声音样本）；小语种（如印地语/孟加拉语/土耳其语等）自动降级为该语种标准高质量神经音色（阿里云 / Azure Neural TTS）；
+- **轨道 A（仅限 ≤ 3 分钟短视频，快速原声复刻出片）**：
+  1. FFmpeg 抽取音频为 `16kHz 16-bit mono PCM`，按 1x 实时流推给阿里云百炼 **`qwen3.8-livetranslate-flash-realtime`**（Worker 任务需设置 `lockDuration >= 300_000` 并开启心跳续期防重入重复烧费）；
+  2. 开启 `speaker_detection` + `enable_voice_clone: true` + `corpus.phrases` 注入印染术语库；
+  3. 收集 24kHz 外语 PCM 与分句译文，落盘 `subtitleSegmentsJson` 与 `.vtt`，FFmpeg 合成成品 MP4 上传 OSS/VOD 并记录真实 Token。
+- **轨道 B（> 3 分钟长视频主路径 & 人工改字幕重配音 & 小语种降级）**：
+  1. 首次运行：调用 **`volc-seed-asr`** 提取带词级时间戳中文字幕 → **`qwen-mt-plus`**（注入术语库）译为目标语种分段数组并持久化至 `AcademyDubbingJob.subtitleSegmentsJson`；
+  2. 人工微调后重跑（`POST /api/v1/admin/academy/dubbing-jobs/:jobId/re-synthesize`）：直接读取运营修改后的 `subtitleSegmentsJson`，跳过 ASR 与翻译仅重跑 TTS + FFmpeg 封装；
+  3. 逐句调用 TTS：支持原声克隆语种走百炼 **`cosyvoice-v2`**（使用讲师声音样本）；小语种自动降级为该语种标准高质量神经音色（阿里云 / Azure Neural TTS）；
   4. **长视频音画防错位封装**：计算每句外语音频时长 vs 原中文时间槽，自动裁剪句内多余静音并对超出时间槽的句子应用 FFmpeg `atempo` 温和语速压缩（**硬上限 `1.25x`**），合成对齐音轨 + VTT 外挂字幕 + 成品 MP4 上传 OSS/VOD。
 - **成品下载与手工覆盖**：
   - `GET /api/v1/admin/academy/dubbing-jobs/:jobId/download`（返回带 `Content-Disposition: attachment` 的成品 MP4 签名下载链接供分发 TikTok/YouTube）；

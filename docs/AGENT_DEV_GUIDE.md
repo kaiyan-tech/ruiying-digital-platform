@@ -51,26 +51,26 @@
 | **T01** | 基建 | 主仓骨架、Shared 契约、NestJS + Prisma 首次迁移与种子 | R1 | 无 | 已完成 | `b944d4a` 已合入 `main`，`pnpm ci:local` & `/api/v1/health` 200 |
 | **T02** | M1 | 后台认证（账密 + 登录锁定 + 审计日志）、钉钉免密登录与 7 角色 RBAC Guard | R1 | T01 | [M1 规范](./agent-dev-spec/M1-统一后台与多语种AI引擎开发规范.md) | 7 角色权限单测 + 钉钉免密换签单测 + 离职禁用校验通过 |
 | **T03** | M1 | 三端产品中心（助剂 + AI 验布机）、分类、HTML 参数与技术文档原件管理 API | R1 | T02 | [M1 规范](./agent-dev-spec/M1-统一后台与多语种AI引擎开发规范.md) | CRUD + 三端渠道开关 + 文档回退/水印接口 + 集成测试通过 |
-| **T04** | M1 | `packages/legacy-bridge`：老库 `ruiying_tech` 存量导入 + 勾选小程序单向 Outbox 同步 | R1 | T03 | [M1 规范](./agent-dev-spec/M1-统一后台与多语种AI引擎开发规范.md) | 本地测试 MySQL 导入 391 产品幂等无重复；修改产品可单向写回 |
+| **T04** | M1 | `packages/legacy-bridge`：老库 `ruiying_tech`（`rui_*` 表）存量导入 + 单向同步与老 Redis 缓存清理 | R1 | T03 | [M1 规范](./agent-dev-spec/M1-统一后台与多语种AI引擎开发规范.md) | 保留 7 字段 `specification`/`fabric_ids`、`status` 反转（0上架/1下架）并 `DEL/UNLINK` 老 Redis 6 组 Key |
 | **T05** | M1 | 纺织印染术语词库（导入 75 条中越/中英种子 + Excel 批导入）+ AI 文案/营销图翻译服务 | R1 | T03 | [M1 规范](./agent-dev-spec/M1-统一后台与多语种AI引擎开发规范.md) | `qwen-mt-plus/turbo` + `TranslateImage` 适配器 + 锁定字段不覆盖单测 |
 | **T06** | M1 | CMS 配置（双端轮播、导航改名/开关、案例、国内新闻资讯、海外收件箱配置）API | R1 | T02 | [M1 规范](./agent-dev-spec/M1-统一后台与多语种AI引擎开发规范.md) | 所有前端模块开关与导航名称可动态下发，无硬编码 |
-| **T07** | M1 | 云课堂双轨异步译制引擎（轨道 A `qwen3.8-livetranslate` + 轨道 B `SeedASR/CosyVoice`/小语种降级 + FFmpeg） | R1 | T05 | [M1 规范](./agent-dev-spec/M1-统一后台与多语种AI引擎开发规范.md) | 手动勾选确认防误烧校验 + 费用预估接口 + 双轨状态机与 MP4 下载 |
+| **T07** | M1 | 云课堂双轨异步译制引擎（≤3分钟短视频走轨道 A `qwen3.8-livetranslate`；>3分钟课程强制走轨道 B `SeedASR/CosyVoice` + FFmpeg 对齐） | R1 | T05 | [M1 规范](./agent-dev-spec/M1-统一后台与多语种AI引擎开发规范.md) | 手动勾选确认防误烧 + 元/分钟预估费用 + 双轨时长分流 + 改字幕重配音 + MP4 下载 |
 | **T08** | M1 | `apps/admin-web`（Vue 3 + Element Plus）统一管理后台全页面实现 | R1 | T02–T07 | [M1 规范](./agent-dev-spec/M1-统一后台与多语种AI引擎开发规范.md) | 7 角色菜单动态渲染、产品双栏译文校对、译图替换、云课堂弹窗确认、监控台可用 |
-| **T09** | M2/M3 | 门户访客认证（海外 Google/FB/邮箱 + 国内手机号短信验证码）与 4 类服务单 API | R1 | T05, T06 | [M2-M3 规范](./agent-dev-spec/M2-M3-海外国际站与国内官网开发规范.md) | OAuth + 邮箱/短信频控 + 4 类表单自动译中文 + SPF/DKIM 发信 Outbox |
-| **T10** | M2/M3 | `ruiYing-ai` 增量改造：Web 访客换签、`locale`/产品上下文透传、Web 客服工单与 CRM 回调扩展 | R4 | T09 | [M2-M3 规范](./agent-dev-spec/M2-M3-海外国际站与国内官网开发规范.md) | 不破坏 `/api/mp/*`；`POST /api/web/auth/exchange` + SSE 流式多语种回答通过 |
-| **T11** | M2 | `apps/portal-web`（`SITE_MODE=intl`）海外多语种国际站全页面开发 | R1 | T06, T09, T10 | [M2-M3 规范](./agent-dev-spec/M2-M3-海外国际站与国内官网开发规范.md) | 响应式 PC/H5、多语种路由/UTM、GDPR、详情强制登录、红字 Request Sample + WhatsApp、AI 问答与云课堂 |
-| **T12** | M3 | `apps/portal-web`（`SITE_MODE=cn`）国内中文官网重构 + 中企动力旧官网文章全量迁移脚本 | R1 | T06, T09, T10 | [M2-M3 规范](./agent-dev-spec/M2-M3-海外国际站与国内官网开发规范.md) | 基础图文开放利好百度 SEO、下载/咨询触发手机号登录、红字按钮弹小程序码、旧文章配图 100% 转存 OSS + 301 |
-| **T13** | M2/M3 | `ry-crm` 扩展 Web 访客轨迹与线索接入（`INTL_WEB` / `CN_WEB` 匹配规则与线索池） | R2 | T09 | [M2-M3 规范](./agent-dev-spec/M2-M3-海外国际站与国内官网开发规范.md) | `POST /api/v1/integrations/portal/events/batch` 幂等落库 + 优先级归并单测 |
-| **T14** | M4 | `apps/api` M4 送样/检测双子流状态机、钉钉 OA 审批发起/回调/对账、盲样编号与 PDF 标签生成 | R1 | T02, T09 | [M4 规范](./agent-dev-spec/M4-送样检测闭环与化验盲样开发规范.md) | 子流 A/B 完整状态机 + 盲样编号/`LEAD-`兜底 + 物理脱敏对抗测试 + 化验工作量统计 |
-| **T15** | M4 | `apps/lab-h5` 钉钉内嵌化验室盲样 H5 工作台（任务列表、PDF 标签打印、4 参数录入、报告上传） | R1 | T14 | [M4 规范](./agent-dev-spec/M4-送样检测闭环与化验盲样开发规范.md) | 钉钉免密进入、前端零敏感字段渲染、PDF 标签打印与 4 参数校验通过 |
-| **T16** | M4 | `ruiYing-membership-miniapp` 小程序送样/检测双入口改造（直连 R1 API + 国内官网扫码落地页） | R3 | T14 | [M4 规范](./agent-dev-spec/M4-送样检测闭环与化验盲样开发规范.md) | `pages/sampleApply` 与 `pages/service/check/add` 对齐新字段、多图上传、扫码预填产品、旧功能回归无损 |
-| **T17** | M4 | `ry-crm` 客户 360 新增「取样/送样」页签 + 历史钉钉 OA 报告代理预览 + 线索转正事务性合并 | R2 | T14 | [M4 规范](./agent-dev-spec/M4-送样检测闭环与化验盲样开发规范.md) | 接收回写接口、新旧报告一键在线打开、线索转正全量合并事务测试通过 |
-| **T18** | M5 | `ry-crm` `wecom-archive` 多主体（`tenant_corp_id`）架构升级 + 外部 `ASSOC_OPS` 隔离角色与权限门禁 | R2 | 无（可与 M1 并行） | [M5 规范](./agent-dev-spec/M5-企微双号AI商机CRM二开规范.md) | 公司号与协会号物理隔离存储；外部协会账号越权访问公司接口 100% 返回 403/空集 |
+| **T09** | M2/M3 | 门户访客认证（海外 OAuth 换签/邮箱 + 国内手机号）、短 `scene` 小程序码与 4 类服务单 API | R1 | T05, T06 | [M2-M3 规范](./agent-dev-spec/M2-M3-海外国际站与国内官网开发规范.md) | Google/FB OAuth 放海外 Next.js Route Handler 过 GFW 后换签 + 小程序码 `scene` ≤ 32 字符 + 4 类表单译中文与发信 |
+| **T10** | M2/M3 | `ruiYing-ai` 增量改造：Web 换签/配额豁免、`templateLang+targetLocale` 多语种、`/api/internal/escalations/*` 与 CRM 回调 | R4 | T09, T13 | [M2-M3 规范](./agent-dev-spec/M2-M3-海外国际站与国内官网开发规范.md) | **依赖 T13 先放开 `ry-crm` `.strict()` Schema**；不破坏 `/api/mp/*`；非三语可正常按目标语种作答 |
+| **T11** | M2 | `apps/portal-web`（`SITE_MODE=intl`）海外多语种国际站全页面 + 海外 OAuth Route Handler + ISR 刷新接口 | R1 | T06, T09, T10 | [M2-M3 规范](./agent-dev-spec/M2-M3-海外国际站与国内官网开发规范.md) | 响应式 PC/H5、多语种路由/UTM、GDPR、海外完成 Google/FB OAuth 回调、详情强制登录、红字 Request Sample + WhatsApp |
+| **T12** | M3 | `apps/portal-web`（`SITE_MODE=cn`）国内中文官网重构 + 中企动力旧官网文章全量迁移脚本 | R1 | T06, T09, T10 | [M2-M3 规范](./agent-dev-spec/M2-M3-海外国际站与国内官网开发规范.md) | 基础图文开放利好百度 SEO、下载/咨询触发手机号登录、红字按钮弹短 `scene` 小程序码、旧文章配图 100% 转存 OSS + 301 |
+| **T13** | M2/M3 | `ry-crm` 扩展 Web 访客轨迹与线索接入 + 扩展 `aiCustomerServiceConversationCallbackSchema` 支持 Web 邮箱回调 | R2 | T09 | [M2-M3 规范](./agent-dev-spec/M2-M3-海外国际站与国内官网开发规范.md) | `POST /api/v1/integrations/portal/events/batch` 幂等落库 + 先放行 `channel?/visitorEmail?/zhSummary?` 防打挂小程序回调 |
+| **T14** | M4 | `apps/api` 小程序换签（`wxCode+legacyToken`）、OSS 预签名上传、M4 双子流状态机、钉钉 OA 与盲样 PDF 标签 | R1 | T02, T09 | [M4 规范](./agent-dev-spec/M4-送样检测闭环与化验盲样开发规范.md) | 新建/验证标准化 OA 模板 + `DailySequence` 防撞号 + `projectBlindLabTaskDto` 脱敏测试 + 化验统计 |
+| **T15** | M4 | `apps/lab-h5` 钉钉内嵌化验室盲样 H5 工作台（任务列表、PDF 标签打印、4 参数录入、预签名报告上传） | R1 | T14 | [M4 规范](./agent-dev-spec/M4-送样检测闭环与化验盲样开发规范.md) | 钉钉免密进入、前端零敏感字段渲染、PDF 标签打印与 4 参数校验通过 |
+| **T16** | M4 | `ruiYing-membership-miniapp` 小程序送样/检测双入口改造（`wxCode+legacyToken` 换签 + 短 `scene` 扫码落地页） | R3 | T14 | [M4 规范](./agent-dev-spec/M4-送样检测闭环与化验盲样开发规范.md) | 解析 `decodeURIComponent(scene)` 调 R1 产品预填、对齐新字段、直传 OSS、旧功能回归无损 |
+| **T17** | M4 | `ry-crm` 客户 360/线索抽屉「取样/送样」页签 + 新建线索转正接口 + 历史 OA 报告预览与 3–5 年回填 | R2 | T14 | [M4 规范](./agent-dev-spec/M4-送样检测闭环与化验盲样开发规范.md) | 新建 `convert-customer` 原子更新 `MiniProgramVisitor.customerId`、按客户权限代理预览 `rawPayload` 附件 |
+| **T18** | M5 | `ry-crm` `wecom-archive` 多主体（含双密钥/多版本私钥/`allSettled`）升级 + `Employee.isExternal` 外部 `ASSOC_OPS` 隔离 | R2 | 无（可与 M1 并行） | [M5 规范](./agent-dev-spec/M5-企微双号AI商机CRM二开规范.md) | 复合唯一键 + 公司下游 `ai-analysis` 限定 `COMPANY` + 封死 `/oauth`&`/mcp` + 注册 `PERMISSION_REGISTRY` |
 | **T19** | M5 | `ry-crm` 企微群聊 AI 去噪评级（S/A/B/C）、甲乙方抽取、原文高亮溯源与 `external_userid` 跨群画像 | R2 | T18 | [M5 规范](./agent-dev-spec/M5-企微双号AI商机CRM二开规范.md) | 碎消息合并 + 严格区分买方/卖方 + 人物画像聚合 + 单元测试覆盖 |
-| **T20** | M5 | `ry-crm` 公司号群绑定门禁 + 商机看板一键入 CRM；协会号每日两表 Excel 导出与同品横向比价 | R2 | T19 | [M5 规范](./agent-dev-spec/M5-企微双号AI商机CRM二开规范.md) | 未绑定群严禁写入 CRM；两表导出字段与横向比价准确 |
-| **T21** | M5 | `ry-crm` 企微每日定时 AI 总结推送（默认 18:00 可配）+ CRM Agent 自由追问接入 + 双测试号实测 | R2 | T20 | [M5 规范](./agent-dev-spec/M5-企微双号AI商机CRM二开规范.md) | 定时任务可按主体配置；Agent 回答附群聊原文引用；输出双测试号实测报告 |
+| **T20** | M5 | `ry-crm` 公司号群绑定门禁（保留既有枚举）+ 复用 `OpportunitiesService` 入 CRM；协会号两表 Excel 与比价 | R2 | T19 | [M5 规范](./agent-dev-spec/M5-企微双号AI商机CRM二开规范.md) | 仅客户全称自动匹配（去 `shortName` 回退）、未绑定禁止入 CRM、两表导出与比价准确 |
+| **T21** | M5 | `ry-crm` 企微每日定时 AI 总结推送 + `StructuredAiModule` 双租户自然语言追问端点 + 双测试号实测 | R2 | T20 | [M5 规范](./agent-dev-spec/M5-企微双号AI商机CRM二开规范.md) | `/wecom-company/ask` 与 `/wecom-association/ask` 严格租户隔离带原文引用（不走共用 KY Agent 防串记忆） |
 | **T22** | M6 | 联调测试脚本、跨系统 Outbox 重试监控台与全链路 E2E 冒烟套件 | R1–R4 | T08, T11–T17, T21 | [M6 规范](./agent-dev-spec/M6-双节点部署与联调验收规范.md) | 覆盖海外获客、国内获客、子流 A/B 送样、企微双号 5 条核心 E2E 链路 |
-| **T23** | M6 | 双节点部署配置（国内 ECS + OSS/CDN + 海外节点 + SSE 反代/GA + HTTPS + 域名平滑切换） | R1–R4 | T22 | [M6 规范](./agent-dev-spec/M6-双节点部署与联调验收规范.md) | 首屏 ≤ 3s、接口 P95 ≤ 800ms、国内 ECS 内存安全、老 `rui-admin` 可平滑下线 |
+| **T23** | M6 | 双节点部署配置（国内 ECS + OSS/CDN + 海外 Nginx 同域反代 `/api/v1/portal/*` & `/api/ai-proxy/*` + ISR 刷新） | R1–R4 | T22 | [M6 规范](./agent-dev-spec/M6-双节点部署与联调验收规范.md) | 首屏 ≤ 3s、接口 P95 ≤ 800ms、国内 ECS 内存安全、老 `rui-admin` 可平滑下线 |
 | **T24** | M6 | 6 套分角色操作手册与最终交付验收包 | R1 | T23 | [M6 规范](./agent-dev-spec/M6-双节点部署与联调验收规范.md) | IT/品宣/业务/化验室/客服/协会运营 6 份手册归档验收 |
 
 ---

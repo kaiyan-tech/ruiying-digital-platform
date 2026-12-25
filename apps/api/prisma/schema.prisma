@@ -200,9 +200,10 @@ model Product {
   highlightsZh      String?
   specsHtmlZh       String?           // 优先 HTML 结构化参数表，保障无损多语种翻译
   detailHtmlZh      String?
-  coverImageUrl     String?
-  galleryImagesJson Json?
-  publishCnWeb      Boolean           @default(false)
+  coverImageUrl      String?
+  galleryImagesJson  Json?
+  legacySyncMetaJson Json?             // 保留老库 rui_product 的 7 字段 specification / extraCategoryIds / fabricIds
+  publishCnWeb       Boolean           @default(false)
   publishIntlWeb    Boolean           @default(false)
   publishMiniapp    Boolean           @default(false)
   isFeatured        Boolean           @default(false)
@@ -302,10 +303,10 @@ model NewsArticle {
 }
 
 model CaseStudy {
-  id                String   @id @default(cuid())
-  legacyId          BigInt?  @unique
-  brandName         String
-  titleZh           String
+  id                 String   @id @default(cuid())
+  legacyId           BigInt?  @unique
+  brandName          String?
+  titleZh            String
   summaryZh         String?
   contentHtmlZh     String?
   coverImageUrl     String?
@@ -331,41 +332,44 @@ enum DubbingJobStatus {
 }
 
 model AcademyVideo {
-  id                  String            @id @default(cuid())
-  legacyId            BigInt?           @unique
-  titleZh             String
-  category            String
-  coverImageUrl       String?
-  sourceVideoOssKey   String
-  wechatFeedId        String?           // 兼容小程序视频号跳转
-  durationSeconds     Int?
-  speakerVoiceSample  String?
-  relatedProductIds   String[]
-  isPublished         Boolean           @default(false)
-  createdAt           DateTime          @default(now())
-  updatedAt           DateTime          @updatedAt
+  id                   String            @id @default(cuid())
+  legacyId             BigInt?           @unique
+  titleZh              String
+  category             String
+  coverImageUrl        String?
+  sourceVideoOssKey    String?           // 视频号跳转型存量记录可为空
+  wechatFinderUserName String?           // 对应老库 rui_video.video_no_id
+  wechatFeedId         String?           // 兼容小程序视频号跳转
+  durationSeconds      Int?
+  speakerVoiceSample   String?
+  relatedProductIds    String[]
+  isPublished          Boolean           @default(false)
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
 
-  dubbingJobs         AcademyDubbingJob[]
+  dubbingJobs          AcademyDubbingJob[]
 }
 
 model AcademyDubbingJob {
-  id                 String           @id @default(cuid())
-  videoId            String
-  targetLocale       String
-  voiceMode          String           // VOICE_CLONE | STANDARD_FALLBACK
-  estimatedCostCny   Decimal?         @db.Decimal(10, 2)
-  actualTokensUsed   Int?
-  confirmedByUserId  String           // 强制手动勾选确认，防止误烧算力
-  status             DubbingJobStatus @default(QUEUED)
-  outputVideoOssKey  String?
-  outputVodUrl       String?
-  subtitleVttOssKey  String?
-  isManualOverride   Boolean          @default(false)
-  errorMessage       String?
-  createdAt          DateTime         @default(now())
-  updatedAt          DateTime         @updatedAt
+  id                   String           @id @default(cuid())
+  videoId              String
+  targetLocale         String
+  track                String           @default("TRACK_B_OFFLINE_PIPELINE") // TRACK_A_LIVETRANSLATE | TRACK_B_OFFLINE_PIPELINE
+  voiceMode            String           // VOICE_CLONE | STANDARD_FALLBACK
+  estimatedCostCny     Decimal?         @db.Decimal(10, 2)
+  actualTokensUsed     Int?
+  confirmedByUserId    String           // 强制手动勾选确认，防止误烧算力
+  status               DubbingJobStatus @default(QUEUED)
+  subtitleSegmentsJson Json?            // 可编辑分段字幕 JSON，支撑轨道 B 人工改字幕重配音
+  outputVideoOssKey    String?
+  outputVodUrl         String?
+  subtitleVttOssKey    String?
+  isManualOverride     Boolean          @default(false)
+  errorMessage         String?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
 
-  video              AcademyVideo     @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  video                AcademyVideo     @relation(fields: [videoId], references: [id], onDelete: Cascade)
 
   @@unique([videoId, targetLocale])
   @@index([status])
@@ -512,6 +516,8 @@ model SampleOrder {
   experimentDosage        String?
   expectReportDate        DateTime?
   outboundItemsJson       Json?                 // 子流 B 产品清单
+  samplePurpose           String?               // 子流 B 样品类型（NEW_PRODUCT_VERIFY | IMPROVED_VERIFY | CUSTOMER_TRIAL）
+  attachmentsJson         Json?                 // 子流 B 附件/样品拍照图片列表
   warehouse               String?
   isUrgent                Boolean               @default(false)
   urgentPickupDate        DateTime?
@@ -598,4 +604,38 @@ model IntegrationOutbox {
 
   @@index([status, nextRetryAt])
   @@index([targetSystem, status])
+}
+
+// ============================================================
+// 系统动态配置、原子日流水号与小程序换签用户
+// ============================================================
+
+model SystemConfig {
+  key       String   @id
+  valueJson Json
+  updatedAt DateTime @updatedAt
+}
+
+model DailySequence {
+  id         String   @id @default(cuid())
+  seqKey     String
+  dateStr    String   // YYYYMMDD
+  currentVal Int      @default(0)
+  updatedAt  DateTime @updatedAt
+
+  @@unique([seqKey, dateStr])
+}
+
+model MiniappUser {
+  id             String   @id @default(cuid())
+  openId         String   @unique
+  unionId        String?
+  phone          String?
+  company        String?
+  legacyIdentity Int      @default(0) // 0=客户 1=业务员（由服务端直调老接口校验，绝不信任前端自报）
+  adminUserId    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([phone])
 }

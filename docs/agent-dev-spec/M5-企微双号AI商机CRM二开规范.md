@@ -15,26 +15,30 @@
 
 ---
 
-## 2. T18：双企微主体（`tenant_corp_id`）隔离升级与外部协会角色
+## 2. T18：双企微主体（`tenant_corp_id`）隔离升级与外部协会角色（已对照 `ry-crm` 真实源码排雷）
 
 ### 2.1 Prisma 模型增量改造（`apps/server/prisma/schema.prisma`）
 
-1. **新增 `WecomTenant` 表（多主体独立配置与独立游标）**：
-   - 字段：`id`、`tenantType`（`COMPANY` | `ASSOCIATION`）、`corpId`（unique）、`name`、`secretEnc`（AES-256-GCM 加密）、`privateKeyEnc`、`publicKeyVer`、`seqCursor`（BigInt，独立拉取游标）、`dailySummaryEnabled`、`dailySummaryCron`（默认 `0 18 * * *`）、`dailySummaryRecipientsJson`、`status`（`TESTING` | `ACTIVE` | `DISABLED`）。
+1. **新增 `WecomTenant` 表（双密钥 + 多版本私钥 + 独立游标）**：
+   - 字段：`id`、`tenantType`（`COMPANY` | `ASSOCIATION`）、`corpId`（unique）、`name`、`archiveSecretEnc`（会话存档 Secret，AES-256-GCM）、**`customerContactSecretEnc`**（客户联系 Secret，可空——企微两套权限分离，不可混用）、**`privateKeysJsonEnc`**（多版本私钥 Map `Record<version, base64Pem>`，支持公钥轮换解密历史消息）、`seqCursor`（BigInt，独立拉取游标）、`dailySummaryEnabled`、`dailySummaryCron`（默认 `0 18 * * *`）、`dailySummaryRecipientsJson`、`status`（`TESTING` | `ACTIVE` | `DISABLED`）。
    - 支持单主体下挂载多个存档员工号表 `WecomArchiveSeat`（客服一号、二号…），避免单号群数超限。
-2. **存量表加 `tenantId` / `tenantCorpId` 强制隔离列**：
-   - 给 `WecomArchiveConversation`、`WecomArchiveParticipant`、`WecomExternalContact`、`WecomArchiveMessage`、`WecomArchiveAnalysisVersion` 全部增加 `tenantId`（非空，老数据默认回填瑞鹰公司主体 ID）与复合唯一索引 `@@unique([tenantId, ...])`。
-3. **改造 `wecom-archive-sdk.client.ts` 与 `wecom-archive.scheduler.ts`**：
-   - 彻底移除单一环境变量 `WECOM_ARCHIVE_CORP_ID` 硬编码，改为轮询所有 `status IN ('TESTING', 'ACTIVE')` 的 `WecomTenant`，各自独立实例化 SDK 客户端、使用各自私钥解密并推进各自 `seqCursor`，互不干扰。
+2. **存量表全量补 `tenantId` 并改复合唯一键（防两主体 `seq=0` 撞主键）**：
+   - 给 `WecomArchiveConversation`、`WecomArchiveParticipant`、`WecomExternalContact`、`WecomArchiveMessage`、`WecomArchiveAnalysisVersion` 及 **`WecomArchiveSyncRun`** 全部增加 `tenantId`（老数据默认回填瑞鹰公司主体 ID）；
+   - 将原单列全局 `@unique` 改为复合唯一键：`WecomArchiveMessage` → `@@unique([tenantId, sequence])` & `@@unique([tenantId, msgId])`；`WecomArchiveConversation` → `@@unique([tenantId, roomId])` & `@@unique([tenantId, directKey])`；同步更新 `wecom-archive-ingestion.ts` 查重条件携带 `tenantId`。
+3. **改造 SDK、客户联系客户端、进程锁与下游公司隔离**：
+   - `wecom-archive.service.ts`：移除全局单锁 `processRunning` 与单 `SyncState`，改为按 `tenantId` 独立加锁并读 `WecomTenant.seqCursor`；自动客户匹配仅对 `tenantType === 'COMPANY'` 执行；
+   - `wecom-customer-contact.client.ts`：改为接收 `tenant` 参数、按 `Map<corpId, tokenCache>` 隔离 token；**`refreshGroupMetadataInternal` 中拉群成员详情改用 `Promise.allSettled`**（单个未加好友陌生群友报错跳过详情、保留群名与成员基础信息，防止协会大群全军覆没）；
+   - **下游存量公司模块强隔离**：在既有 `WecomArchiveController`、`ai-analysis-nightly-planner.service.ts`、`ai-analysis-facts.service.ts`、`ai-analysis-invalidation`、`kingdee-company-context.service.ts` 的企微查询中统一补 `tenant: { tenantType: 'COMPANY' }`，严防协会大群消息进入公司夜间分析烧 Token 或污染公司追尾水位证明。
 
-### 2.2 外部「协会运营」双层隔离（安全最高优先级）
+### 2.2 外部「协会运营」双层隔离（对齐 `ry-crm` 真实 `Employee` + `OAuth/MCP` + `PERMISSION_REGISTRY`）
 
-- **角色定义**：在 `ry-crm` RBAC 新增角色 `ASSOC_OPS`（外部协会运营，独立账密登录，**不依赖瑞鹰钉钉架构**）。
-- **第一层（路由守卫隔离）**：新增 `AssocTenantIsolationGuard` — 若当前登录用户拥有 `ASSOC_OPS` 角色：
-  - **仅允许访问白名单前缀**：`/api/v1/auth/*`、`/api/v1/wecom-association/*`；
-  - 访问任何 `/api/v1/customers/*`、`/api/v1/opportunities/*`、`/api/v1/wecom-company/*`、`/api/v1/dingtalk-oa*`、`/api/v1/sale-orders/*` 等公司业务接口一律**硬拦截返回 `403 Forbidden`**。
-- **第二层（查询层租户锁定）**：所有协会接口的服务层强制注入 `where: { tenant: { tenantType: 'ASSOCIATION' } }`，即使请求参数篡改传入公司 `tenantId` 或公司 `conversationId` 也返回 `404/403`。
-- **必写渗透单测**（`__tests__/企微协会外部角色隔离越权防护.spec.ts`）：用 `ASSOC_OPS` JWT 尝试拉取公司客户列表、公司群聊天原文、传参越权读取公司 `conversationId`，全部断言 403/空集。
+- **账号落表**：`ry-crm` 已无 `User` 表，登录/JWT/Role 全挂在 `Employee` 表。在 `Employee` 新增 `isExternal Boolean @default(false)`；协会外部运营账号设 `isExternal = true`、`dingtalkUserId = null`（不会被钉钉通讯录同步停用），同时在 `auth.service.ts` 的 `dingtalkLogin` 及公司员工/负责人下拉查询中过滤 `isExternal: false`。
+- **权限注册（防 403）**：所有新增企微公司/协会权限键必须同步登记到 `packages/shared/src/constants/permission-registry.ts`。
+- **第一层（路由守卫 + 封死 `/oauth` & `/mcp` 逃逸口）**：
+  - 将 `AssocTenantIsolationGuard` 注册为全局 `APP_GUARD`（紧跟 `JwtAuthGuard`），对拥有 `ASSOC_OPS` 角色的用户仅放行 `/api/v1/auth/*` 与 `/api/v1/wecom-association/*`，访问任何公司业务路由一律返回 `403 Forbidden`；
+  - 在 `OAuthConsentService` 与 `OAuthAuthGuard` 中显式拒绝 `ASSOC_OPS` 角色，一刀切封死 `/oauth/*` 与 `/mcp` 非 `/api/v1` 路由逃逸口。
+- **第二层（查询层租户锁定）**：所有 `/api/v1/wecom-association/*` 服务查询强制注入 `where: { tenant: { tenantType: 'ASSOCIATION' } }`，即使篡改入参传入公司 `tenantId`/`conversationId` 也返回 404/403。
+- **必写渗透单测**（`__tests__/企微协会外部角色隔离越权防护.spec.ts`）：用 `ASSOC_OPS` JWT 尝试访问公司客户列表、公司群原文、`/oauth`、`/mcp` 与越权 `conversationId`，全部断言 403/空集。
 
 ---
 
@@ -65,15 +69,14 @@
 
 ### 4.1 场景一：瑞鹰公司号（一客一群 → CRM 商机看板）
 
-- **群聊与 CRM 客户绑定防串客户门禁**：
+- **群聊与 CRM 客户绑定防串客户门禁（兼容存量 24 个单测）**：
   - 复用并增强 `wecom-archive.controller.ts` 既有 `PUT /api/v1/wecom-archive/conversations/:id/match`；
-  - 新增群职能标签 `groupCategory: 'TECH_EXCHANGE' | 'PROCUREMENT_RECON'`；
-  - 自动匹配规则：**仅当群名称完整包含唯一 CRM 客户全称时自动绑定**；仅含简称（如“福田”命中多条）或未命中时状态置为 `UNBOUND_PENDING_MANUAL`；
+  - **保留既有 `WECOM_ARCHIVE_MATCH_STATUS` 枚举（`UNMATCHED | MATCHED | AMBIGUOUS`）**，不改枚举字面量以防打挂既有单测与前端；仅在 `findCustomerCandidate` 中**去掉 `Customer.shortName` 简称回退**（仅当群名称完整包含唯一客户全称时自动 `MATCHED`，否则保持 `UNMATCHED/AMBIGUOUS` 且 `customerId = null`），并按需增加 `groupCategory: 'TECH_EXCHANGE' | 'PROCUREMENT_RECON'`；
   - **强门禁断言**：对 `customerId === null` 的群聊商机调用「一键入 CRM 商机」接口必须拒绝并返回明确错误提示「请先完成群聊与 CRM 客户档案的人工绑定，防止串客户」。
 - **商机看板 API（`/api/v1/wecom-company/*`）**：
   - `GET /api/v1/wecom-company/kanban`：按状态列（`PENDING_CONTACT` 待联系 → `QUOTED_OR_SAMPLED` 报价/寄样 → `TRIAL_DYEING` 试缸 → `WON` 签约 / `LOST` 流失）返回卡片（含 S/A 级标识、原文高亮跳转定位、关联客户）；
   - `PATCH /api/v1/wecom-company/signals/:id/stage`：拖拽流转阶段；
-  - `POST /api/v1/wecom-company/signals/:id/convert-opportunity`：一键创建 `ry-crm` 正式 `Opportunity` + 写入客户跟进记录（幂等防重）。
+  - `POST /api/v1/wecom-company/signals/:id/convert-opportunity`：**直接复用既有 `OpportunitiesService.create` + `KeepRecordsService.create`**（自动生成必填唯一 `serialNumber` 并触发既有业务联动），在 `WecomBusinessSignal.crmOpportunityId` 上做条件幂等防重。
 
 ### 4.2 场景二：印染协会号（行业大群 → 每日两表导出与横向比价）
 
@@ -90,8 +93,11 @@
 
 - **每日定时 AI 总结**：
   - 基于 `WecomTenant.dailySummaryCron`（默认每日 `18:00`，后台可按主体分别调整时间与接收人/钉钉/企微群）自动汇总当日有效需求、S/A 急单 Top 列表与主流产品报价波动，写入 `WecomDailySummary` 并经 `dingtalk-messenger` / 企微机器人推送。
-- **CRM Agent 自由追问接入**：
-  - 在 `ry-crm` 现有 `crm-agent` 工具集中新增受租户权限约束的只读查询工具 `queryWecomBusinessSignals` / `queryWecomContactProfile` / `compareWecomPrices`；
-  - **强约束**：管理层可查 `COMPANY + ASSOCIATION`，业务员仅查权限内公司客户群，`ASSOC_OPS` 仅查 `ASSOCIATION`；Prompt 强制要求每条结论附带 `[群名 · 时间 · 发言人]` 原文引用，禁止编造。
+- **AI Agent 自然语言自由追问（独立双租户端点，复用 `StructuredAiModule`）**：
+  - 因 `ry-crm` 主 `crm-agent` 实际走外部 KY Agent 平台且多用户共享平台记忆，**严禁将外部 `ASSOC_OPS` 接入主 `crm-agent`**；
+  - 直接在 `wecom-archive` 模块内新增两个受租户与权限强约束的追问接口（复用已引入的 `StructuredAiModule`，零外部 Skill 改造、零跨租户记忆泄露）：
+    - `POST /api/v1/wecom-company/ask`（公司管理层与权限内业务员使用，仅检索 `COMPANY` 租户 + 员工数据范围的 `WecomBusinessSignal`、`WecomContactProfile` 与群聊原文）；
+    - `POST /api/v1/wecom-association/ask`（管理层与 `ASSOC_OPS` 使用，严格锁定 `ASSOCIATION` 租户）；
+  - 服务端按问题意图检索结构化信号与原文消息拼装受控上下文，Prompt 强制要求每条结论附带 `[群名 · 时间 · 发言人]` 原文引用，禁止编造。
 - **双测试号上线前置验收**：
   - 先用公司测试号 + 协会测试号配置 `status = 'TESTING'` 跑通完整拉取、去噪、两表导出、每日总结与 Agent 追问，输出实测报告后再切换正式主体 `status = 'ACTIVE'`。

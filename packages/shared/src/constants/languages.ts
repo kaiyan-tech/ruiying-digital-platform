@@ -10,6 +10,11 @@ export interface LanguageConfig {
   defaultEnabled: boolean;
 }
 
+/**
+ * 轨道 A（阿里云百炼 qwen3.8-livetranslate-flash-realtime）支持语种，仅用于 ≤ 3 分钟短视频快速出片
+ */
+export const TRACK_A_SUPPORTED_LOCALES = ["en", "vi", "id", "th"] as const;
+
 export const CANDIDATE_LANGUAGES: readonly LanguageConfig[] = [
   {
     code: "zh-CN",
@@ -63,6 +68,14 @@ export const CANDIDATE_LANGUAGES: readonly LanguageConfig[] = [
     code: "id",
     nameZh: "印度尼西亚语",
     nativeName: "Bahasa Indonesia",
+    isRtl: false,
+    supportsVoiceClone: false,
+    defaultEnabled: false,
+  },
+  {
+    code: "th",
+    nameZh: "泰语",
+    nativeName: "ไทย",
     isRtl: false,
     supportsVoiceClone: false,
     defaultEnabled: false,

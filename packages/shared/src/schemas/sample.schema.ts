@@ -43,6 +43,7 @@ export const createOutboundSampleOrderSchema = z.object({
   contactEmail: z.string().email("邮箱格式不正确").optional(),
   shippingAddress: z.string().trim().optional(),
   attachedItems: z.array(z.string().trim()).default([]),
+  attachments: z.array(z.string().url()).default([]),
   items: z
     .array(
       z.object({
