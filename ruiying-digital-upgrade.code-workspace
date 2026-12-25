@@ -1,0 +1,25 @@
+{
+  "folders": [
+    {
+      "name": "01-digital-platform (主仓：后台+国际站+国内官网+送样闭环)",
+      "path": "."
+    },
+    {
+      "name": "02-ry-crm (CRM二开：取样送样页签+企微双号AI商机)",
+      "path": "../ry-crm"
+    },
+    {
+      "name": "03-ry-miniapp (小程序前端：M4送样入口改造)",
+      "path": "../ruiYing-membership-miniapp"
+    },
+    {
+      "name": "04-ruiYing-ai (AI知识库源：海外就近索引同步+客服工单)",
+      "path": "../ruiYing"
+    }
+  ],
+  "settings": {
+    "files.exclude": {
+      "**/.DS_Store": true
+    }
+  }
+}

@@ -1,0 +1,50 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+.next/
+.nuxt/
+.output/
+.turbo/
+target/
+out/
+
+# Environment & Secrets (NEVER commit real credentials)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+application-prod.yml
+application-dev.yml
+application-local.yml
+secrets/
+
+# Databases & Dumps
+*.sql
+!docs/**/*.sql
+!prisma/**/*.sql
+*.dump
+*.rdb
+
+# Logs & Runtime
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.cache/
+.tmp/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

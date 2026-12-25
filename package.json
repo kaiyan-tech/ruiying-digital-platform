@@ -1,0 +1,19 @@
+{
+  "name": "ruiying-digital-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "瑞鹰数字化升级项目主仓：统一 Web 管理后台 + 海外多语种国际站 + 国内中文官网 + 化验室盲样 H5 + 老库隔离桥接层",
+  "packageManager": "pnpm@9.12.3",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --stream run dev",
+    "build": "pnpm -r run build",
+    "lint": "pnpm -r run lint",
+    "typecheck": "pnpm -r run typecheck",
+    "test": "pnpm -r run test",
+    "format": "prettier --write \"**/*.{ts,tsx,vue,js,json,yaml,yml,md}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,vue,js,json,yaml,yml,md}\""
+  }
+}
