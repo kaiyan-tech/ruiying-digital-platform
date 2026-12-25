@@ -6,7 +6,7 @@
 
 | 仓库 | 本地路径 | Git 远端 | 本期职责 |
 | :--- | :--- | :--- | :--- |
-| **本仓库** `ruiying-digital-platform` | `../ruiying-digital-platform` | 待建私有仓 `kaiyan-tech/ruiying-digital-platform` | **M1** 统一 Web 管理后台、**M2** 海外多语种国际站、**M3** 国内中文官网重构、**M4** 送样/检测闭环编排与化验室盲样 H5、**老 MySQL 单向同步桥接层** |
+| **本仓库** `ruiying-digital-platform` | `../ruiying-digital-platform` | `https://github.com/kaiyan-tech/ruiying-digital-platform`（公有仓） | **M1** 统一 Web 管理后台、**M2** 海外多语种国际站、**M3** 国内中文官网重构、**M4** 送样/检测闭环编排与化验室盲样 H5、**老 MySQL 单向同步桥接层** |
 | **CRM 仓** `ry-crm` | `../ry-crm` | `kaiyan-tech/ry-crm` | **M4** 客户档案「取样/送样」页签 + 历史 OA 实验报告预览 + 线索转正合并、海外/国内 Web 轨迹入库、**M5** 企微双号 AI 商机看板与协会两表（外部隔离角色） |
 | **小程序前端仓** `ry-miniapp` | `../ruiYing-membership-miniapp` | `kaiyan-tech/ry-miniapp` | **M4** 送样/检测两个入口字段对齐并直连本平台新 API；原产品/名片/轨迹/送货反馈零破坏 |
 | **AI 知识库仓** `ruiYing-ai` | `../ruiYing` | `kaiyan-tech/ruiYing-ai` | 染织 AI 知识库唯一维护源；扩展增量索引导出供海外节点就近检索 + Web 客服工单衔接 |
@@ -34,8 +34,9 @@ ruiying-digital-platform/
 
 ## 前置文档索引（开发必读）
 
-1. [PRD V1.2 研发需求文档](./docs/prd/瑞鹰数字化升级项目研发需求文档PRD-V1.2.md)
-2. [01 - Gate 0 源码审计与解耦架构方案](./docs/gate0/01-Gate0源码审计与解耦架构方案.md)
-3. [02 - 小程序与钉钉 OA 字段对照表](./docs/gate0/02-小程序与钉钉OA字段对照表.md)
-4. [03 - 跨系统接口契约草案](./docs/gate0/03-跨系统接口契约草案.md)
-5. [04 - 开发启动前待办与客户卡点追踪表](./docs/gate0/04-开发启动前待办与客户卡点追踪表.md)
+1. [瑞鹰数字化升级项目实施方案](./docs/瑞鹰数字化升级项目实施方案.md)
+2. [PRD V1.2 研发需求文档](./docs/prd/瑞鹰数字化升级项目研发需求文档PRD-V1.2.md)
+3. [01 - Gate 0 源码审计与解耦架构方案](./docs/gate0/01-Gate0源码审计与解耦架构方案.md)
+4. [02 - 小程序与钉钉 OA 字段对照表](./docs/gate0/02-小程序与钉钉OA字段对照表.md)
+5. [03 - 跨系统接口契约草案](./docs/gate0/03-跨系统接口契约草案.md)
+6. [04 - 开发启动前待办与客户卡点追踪表](./docs/gate0/04-开发启动前待办与客户卡点追踪表.md)
