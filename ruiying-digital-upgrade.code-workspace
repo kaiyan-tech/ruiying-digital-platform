@@ -13,7 +13,7 @@
       "path": "../ruiYing-membership-miniapp"
     },
     {
-      "name": "04-ruiYing-ai (AI知识库源：海外就近索引同步+客服工单)",
+      "name": "04-ruiYing-ai (AI问答引擎：直接复用+Web鉴权/语种上下文扩展)",
       "path": "../ruiYing"
     }
   ],

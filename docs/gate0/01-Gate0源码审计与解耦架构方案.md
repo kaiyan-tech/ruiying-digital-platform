@@ -36,7 +36,7 @@
      - `mini-program`：已实现访客/事件/线索/跟进信号接收，本期只需扩展支持 Web 渠道（海外国际站 + 国内官网）与线索转正合并。
 3. **瑞鹰 AI 助手（`ruiYing`，`kaiyan-tech/ruiYing-ai`）**
    - NestJS 10 + Prisma + PostgreSQL 17（pgvector）+ Vue 3，已有完整染织 `KnowledgeBase` / `DocumentChunk` / `ProductCore` / `SpecKv` / `Escalation` 客服工单与 `CrmAiCallbackDelivery`。
-   - **海外加速方案**：保持 `ruiYing-ai` 为染织知识库唯一维护源，通过定时/增量同步导出知识片段与产品索引至海外节点（PG/pgvector 或轻量向量库），海外国际站由海外节点直连海外大模型 API 响应问答，规避跨境调用超时。
+   - **直接复用策略**：不重做第二套 AI 问答引擎或复制知识库索引；国内外官网的「AI 印染知识解答」与悬浮客服直接复用现有 `ruiYing-ai`（增量补充 Web 访客鉴权、站点 `locale` 与产品上下文透传，海外经边缘 SSE 反代/跨境加速直连，直接复用既有转人工工单与 CRM 回调）。
 
 ---
 
@@ -86,5 +86,5 @@
 - **既有独立仓（各自拉分支 `feat/digital-upgrade-v1`）**：
   - `kaiyan-tech/ry-crm`（M4 客户取样送样页签/报告预览 + Web 线索归并 + M5 双企微 AI 商机）
   - `kaiyan-tech/ry-miniapp`（M4 小程序送样/检测双入口改造）
-  - `kaiyan-tech/ruiYing-ai`（知识库增量同步接口 + Web 客服工单通道）
+  - `kaiyan-tech/ruiYing-ai`（直接复用小程序既有 AI 问答，仅增量扩展 Web 访客鉴权、语种/产品上下文与 Web 渠道回调）
 - **老 Java 8 源码**：仅本地留存脱敏参考，**不并入新主仓**。

@@ -9,7 +9,7 @@
 | **本仓库** `ruiying-digital-platform` | `../ruiying-digital-platform` | `https://github.com/kaiyan-tech/ruiying-digital-platform`（公有仓） | **M1** 统一 Web 管理后台、**M2** 海外多语种国际站、**M3** 国内中文官网重构、**M4** 送样/检测闭环编排与化验室盲样 H5、**老 MySQL 单向同步桥接层** |
 | **CRM 仓** `ry-crm` | `../ry-crm` | `kaiyan-tech/ry-crm` | **M4** 客户档案「取样/送样」页签 + 历史 OA 实验报告预览 + 线索转正合并、海外/国内 Web 轨迹入库、**M5** 企微双号 AI 商机看板与协会两表（外部隔离角色） |
 | **小程序前端仓** `ry-miniapp` | `../ruiYing-membership-miniapp` | `kaiyan-tech/ry-miniapp` | **M4** 送样/检测两个入口字段对齐并直连本平台新 API；原产品/名片/轨迹/送货反馈零破坏 |
-| **AI 知识库仓** `ruiYing-ai` | `../ruiYing` | `kaiyan-tech/ruiYing-ai` | 染织 AI 知识库唯一维护源；扩展增量索引导出供海外节点就近检索 + Web 客服工单衔接 |
+| **AI 问答仓** `ruiYing-ai` | `../ruiYing` | `kaiyan-tech/ruiYing-ai` | **直接复用小程序既有 AI 问答引擎**（染织 RAG / 多语种回复 / 转人工 / CRM 回调），仅增量补齐 Web 访客鉴权与站点上下文透传 |
 
 > 本地统一开发视图：用 VS Code / Cursor 打开根目录下的 [ruiying-digital-upgrade.code-workspace](./ruiying-digital-upgrade.code-workspace) 即可在一个窗口内同时浏览与编辑上述 4 个仓库。
 
